@@ -1,16 +1,55 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 
 export default function LoginPage() {
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
-  const [submitted, setSubmitted] = useState(false);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [loggedInPhone, setLoggedInPhone] = useState<string | null>(null);
+  const [referLink, setReferLink] = useState("https://maanwin.game/");
 
-  const handleSubmit = (e: React.FormEvent) => {
+  useEffect(() => {
+    fetch("/api/auth/login")
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.user?.phone) setLoggedInPhone(d.user.phone);
+      });
+    fetch("/api/settings")
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.referLink) setReferLink(d.referLink);
+      });
+  }, []);
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSubmitted(true);
+    setError("");
+    setLoading(true);
+    try {
+      const res = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phone, password }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Login failed");
+      } else {
+        setLoggedInPhone(data.phone);
+      }
+    } catch {
+      setError("Network error. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleLogout = async () => {
+    await fetch("/api/auth/login", { method: "DELETE" });
+    setLoggedInPhone(null);
   };
 
   return (
@@ -31,20 +70,35 @@ export default function LoginPage() {
           </p>
         </div>
 
-        {submitted ? (
-          <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/30 p-4 text-center text-emerald-300 text-sm">
-            Login request received for <strong>{phone}</strong>.
-            <div className="mt-4">
-              <Link
-                href="/"
-                className="text-amber-400 hover:underline font-semibold"
+        {loggedInPhone ? (
+          <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/30 p-5 text-center text-emerald-300 text-sm space-y-4">
+            <p>
+              Logged in as <strong>{loggedInPhone}</strong>
+            </p>
+            <div className="flex flex-col gap-2.5">
+              <a
+                href={referLink}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 font-bold text-sm"
               >
-                Return to Home
-              </Link>
+                Play MaanWinGame Now
+              </a>
+              <button
+                onClick={handleLogout}
+                className="w-full py-2 rounded-xl bg-slate-800 text-slate-300 text-xs hover:text-white"
+              >
+                Logout
+              </button>
             </div>
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-4">
+            {error && (
+              <div className="rounded-lg bg-red-500/10 border border-red-500/30 px-3.5 py-2.5 text-xs text-red-300">
+                {error}
+              </div>
+            )}
             <div>
               <label className="block text-sm font-medium text-slate-300 mb-1.5">
                 Mobile Number
@@ -75,9 +129,10 @@ export default function LoginPage() {
 
             <button
               type="submit"
-              className="w-full py-3 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 font-bold text-sm hover:brightness-110 transition-all"
+              disabled={loading}
+              className="w-full py-3 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 font-bold text-sm hover:brightness-110 transition-all disabled:opacity-50"
             >
-              Login
+              {loading ? "Signing in..." : "Login"}
             </button>
           </form>
         )}

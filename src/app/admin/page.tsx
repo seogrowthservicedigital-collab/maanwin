@@ -15,6 +15,18 @@ interface BlogPost {
 }
 
 export default function AdminPage() {
+  const [authenticated, setAuthenticated] = useState<boolean | null>(null);
+  const [adminId, setAdminId] = useState("");
+  const [adminPassword, setAdminPassword] = useState("");
+  const [loginError, setLoginError] = useState("");
+
+  // Site links state
+  const [referLink, setReferLink] = useState("");
+  const [whatsappLink, setWhatsappLink] = useState("");
+  const [telegramLink, setTelegramLink] = useState("");
+  const [linksMessage, setLinksMessage] = useState("");
+
+  // AI Blog state
   const [posts, setPosts] = useState<BlogPost[]>([]);
   const [topic, setTopic] = useState("");
   const [keyword, setKeyword] = useState("maanwingame");
@@ -26,15 +38,64 @@ export default function AdminPage() {
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
 
-  const fetchPosts = async () => {
-    const res = await fetch("/api/posts");
-    const data = await res.json();
-    setPosts(data.posts || []);
+  const loadData = async () => {
+    const [postsRes, settingsRes] = await Promise.all([
+      fetch("/api/posts"),
+      fetch("/api/settings"),
+    ]);
+    const postsData = await postsRes.json();
+    const settingsData = await settingsRes.json();
+    setPosts(postsData.posts || []);
+    setReferLink(settingsData.referLink || "");
+    setWhatsappLink(settingsData.whatsappLink || "");
+    setTelegramLink(settingsData.telegramLink || "");
   };
 
   useEffect(() => {
-    fetchPosts();
+    fetch("/api/admin/login")
+      .then((r) => r.json())
+      .then((d) => {
+        setAuthenticated(Boolean(d.authenticated));
+        if (d.authenticated) loadData();
+      });
   }, []);
+
+  const handleAdminLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoginError("");
+    const res = await fetch("/api/admin/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ adminId, password: adminPassword }),
+    });
+    if (res.ok) {
+      setAuthenticated(true);
+      loadData();
+    } else {
+      const d = await res.json();
+      setLoginError(d.error || "Invalid credentials");
+    }
+  };
+
+  const handleAdminLogout = async () => {
+    await fetch("/api/admin/login", { method: "DELETE" });
+    setAuthenticated(false);
+  };
+
+  const handleSaveLinks = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLinksMessage("");
+    const res = await fetch("/api/settings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ referLink, whatsappLink, telegramLink }),
+    });
+    if (res.ok) {
+      setLinksMessage("Refer Link, WhatsApp & Telegram updated live!");
+    } else {
+      setLinksMessage("Failed to update links.");
+    }
+  };
 
   const handleAiGenerate = async () => {
     if (!topic.trim()) return;
@@ -83,7 +144,7 @@ export default function AdminPage() {
         setSlug("");
         setMetaDescription("");
         setContent("");
-        await fetchPosts();
+        await loadData();
       }
     } finally {
       setSaving(false);
@@ -94,8 +155,61 @@ export default function AdminPage() {
     await fetch(`/api/posts?slug=${encodeURIComponent(postSlug)}`, {
       method: "DELETE",
     });
-    await fetchPosts();
+    await loadData();
   };
+
+  if (authenticated === null) {
+    return (
+      <div className="min-h-screen bg-[#0b0f19] text-slate-300 flex items-center justify-center">
+        Loading Admin Panel...
+      </div>
+    );
+  }
+
+  if (!authenticated) {
+    return (
+      <div className="min-h-screen bg-[#0b0f19] flex items-center justify-center px-4">
+        <div className="w-full max-w-md rounded-2xl bg-slate-900 border border-slate-800 p-8 shadow-xl">
+          <h1 className="text-2xl font-bold text-white text-center mb-2">
+            MaanWin Admin Login
+          </h1>
+          <p className="text-xs text-slate-400 text-center mb-6">
+            Default ID: <code className="text-amber-400">admin</code> | Password:{" "}
+            <code className="text-amber-400">maanwin@2026</code>
+          </p>
+          {loginError && (
+            <div className="mb-4 rounded-lg bg-red-500/10 border border-red-500/30 px-3 py-2 text-xs text-red-300">
+              {loginError}
+            </div>
+          )}
+          <form onSubmit={handleAdminLogin} className="space-y-4">
+            <input
+              type="text"
+              required
+              value={adminId}
+              onChange={(e) => setAdminId(e.target.value)}
+              placeholder="Admin ID"
+              className="w-full rounded-xl bg-slate-950 border border-slate-800 px-4 py-3 text-sm text-white"
+            />
+            <input
+              type="password"
+              required
+              value={adminPassword}
+              onChange={(e) => setAdminPassword(e.target.value)}
+              placeholder="Admin Password"
+              className="w-full rounded-xl bg-slate-950 border border-slate-800 px-4 py-3 text-sm text-white"
+            />
+            <button
+              type="submit"
+              className="w-full py-3 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 font-bold text-sm"
+            >
+              Sign In to Admin
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#0b0f19] text-slate-100">
@@ -104,23 +218,86 @@ export default function AdminPage() {
           <Link href="/" className="text-xl font-bold text-white">
             Maan<span className="text-amber-400">Win</span>{" "}
             <span className="text-xs font-normal text-slate-400 ml-2">
-              AI Blog &amp; SEO Admin
+              Admin Panel
             </span>
           </Link>
           <div className="flex items-center gap-4 text-sm">
             <Link href="/" className="text-slate-300 hover:text-white">Home</Link>
             <Link href="/blog" className="text-slate-300 hover:text-white">View Blog</Link>
-            <Link href="/sitemap.xml" className="text-amber-400 hover:underline">Sitemap</Link>
+            <button
+              onClick={handleAdminLogout}
+              className="text-xs px-3 py-1.5 rounded-lg bg-slate-800 text-red-300 hover:bg-slate-700"
+            >
+              Logout
+            </button>
           </div>
         </div>
       </header>
 
       <main className="max-w-6xl mx-auto px-4 sm:px-6 py-10 space-y-10">
+        {/* Site Links Manager (Refer, WhatsApp, Telegram) */}
+        <section className="rounded-2xl bg-slate-900 border border-slate-800 p-6 sm:p-8">
+          <h2 className="text-xl font-bold text-white mb-2">
+            Refer Link, WhatsApp &amp; Telegram Settings
+          </h2>
+          <p className="text-sm text-slate-400 mb-6">
+            Update your referral link, WhatsApp support, and Telegram channel across the entire website.
+          </p>
+          {linksMessage && (
+            <div className="mb-4 rounded-lg bg-emerald-500/10 border border-emerald-500/30 px-4 py-2.5 text-sm text-emerald-300">
+              {linksMessage}
+            </div>
+          )}
+          <form onSubmit={handleSaveLinks} className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div>
+              <label className="block text-xs text-slate-400 mb-1">Refer / Play Link</label>
+              <input
+                type="url"
+                required
+                value={referLink}
+                onChange={(e) => setReferLink(e.target.value)}
+                placeholder="https://maanwin.game/#/register?..."
+                className="w-full rounded-lg bg-slate-950 border border-slate-800 px-3.5 py-2.5 text-sm text-white"
+              />
+            </div>
+            <div>
+              <label className="block text-xs text-slate-400 mb-1">WhatsApp Link</label>
+              <input
+                type="url"
+                required
+                value={whatsappLink}
+                onChange={(e) => setWhatsappLink(e.target.value)}
+                placeholder="https://wa.me/91..."
+                className="w-full rounded-lg bg-slate-950 border border-slate-800 px-3.5 py-2.5 text-sm text-white"
+              />
+            </div>
+            <div>
+              <label className="block text-xs text-slate-400 mb-1">Telegram Link</label>
+              <input
+                type="url"
+                required
+                value={telegramLink}
+                onChange={(e) => setTelegramLink(e.target.value)}
+                placeholder="https://t.me/..."
+                className="w-full rounded-lg bg-slate-950 border border-slate-800 px-3.5 py-2.5 text-sm text-white"
+              />
+            </div>
+            <div className="md:col-span-3">
+              <button
+                type="submit"
+                className="px-6 py-2.5 rounded-xl bg-emerald-500 text-slate-950 font-bold text-sm hover:brightness-110"
+              >
+                Save Links
+              </button>
+            </div>
+          </form>
+        </section>
+
         {/* AI Generator + Editor */}
         <section className="rounded-2xl bg-slate-900 border border-slate-800 p-6 sm:p-8">
-          <h1 className="text-2xl font-bold text-white mb-2">
-            AI Blog Generator &amp; Publisher
-          </h1>
+          <h2 className="text-xl font-bold text-white mb-2">
+            AI Blog Generator &amp; Auto-Blog Manager
+          </h2>
           <p className="text-sm text-slate-400 mb-6">
             Generate SEO-optimized MaanWinGame blog posts in one click and publish them live.
           </p>

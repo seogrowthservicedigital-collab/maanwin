@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import SupportLinks from "@/components/SupportLinks";
 
 export const metadata: Metadata = {
   title: "Maan Win Game",
@@ -16,6 +17,7 @@ export default function RootLayout({
     <html lang="en">
       <body className="antialiased min-h-screen bg-[#0b0f19] text-slate-100">
         {children}
+        <SupportLinks />
       </body>
     </html>
   );
